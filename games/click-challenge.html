@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Click Challenge | Protap Game World</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      background: #050505;
+      color: #f2f2f2;
+      padding: 20px;
+    }
+    .back {
+      color: #ff1a1a;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    h1 {
+      text-align: center;
+      color: #ff1a1a;
+      text-shadow: 0 0 12px #ff0000;
+      letter-spacing: 3px;
+      margin: 15px 0 10px;
+    }
+    .hud {
+      display: flex;
+      justify-content: space-around;
+      max-width: 600px;
+      margin: 0 auto 15px;
+      font-weight: bold;
+    }
+    .hud span { color: #ff1a1a; }
+    .arena {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      height: 360px;
+      margin: 0 auto;
+      background: #000;
+      border: 2px dashed #7a0000;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .target {
+      position: absolute;
+      display: none;
+      width: 64px;
+      height: 64px;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      background: radial-gradient(circle, #fff 0 15%, #ff1a1a 16% 70%, #7a0000 71%);
+      box-shadow: 0 0 20px #ff1a1a;
+    }
+    .target.show { display: block; }
+    .target:active { transform: scale(0.9); }
+    .msg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      color: #9a9a9a;
+    }
+    .controls { text-align: center; margin-top: 18px; }
+    input {
+      padding: 12px;
+      width: 200px;
+      max-width: 60%;
+      background: #000;
+      border: 1px solid #7a0000;
+      color: #fff;
+      border-radius: 4px;
+      font-size: 16px;
+    }
+    button {
+      padding: 12px 26px;
+      margin-left: 8px;
+      background: #ff1a1a;
+      color: #000;
+      font-weight: bold;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; }
+    .board {
+      max-width: 400px;
+      margin: 25px auto;
+      padding: 0;
+      list-style: none;
+    }
+    .board li {
+      display: flex;
+      justify-content: space-between;
+      background: #0c0c0c;
+      border-left: 3px solid #ff1a1a;
+      padding: 10px 15px;
+      margin-bottom: 8px;
+      border-radius: 4px;
+    }
+    .board h2 {
+      text-align: center;
+      color: #ff1a1a;
+      letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+
+  <a class="back" href="../index.html">← Hub</a>
+  <h1>CLICK CHALLENGE</h1>
+
+  <div class="hud">
+    <div>Time: <span id="time">15</span>s</div>
+    <div>Score: <span id="score">0</span></div>
+    <div>Best: <span id="best">0</span></div>
+  </div>
+
+  <div class="arena" id="arena">
+    <button class="target" id="target" aria-label="Target"></button>
+    <div class="msg" id="msg">
+      <p id="msgText">START chap, ar jototuku paro lal target-e click koro!</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <input type="text" id="name" placeholder="Tomar naam" maxlength="15">
+    <button id="startBtn">START</button>
+  </div>
+
+  <h2 class="board">Top Players</h2>
+  <ul class="board" id="board">
+    <li><span>Ekhono kono score nei</span></li>
+  </ul>
+
+  <script>
+    const GAME_TIME = 15;
+    const arena = document.getElementById('arena');
+    const target = document.getElementById('target');
+    const msg = document.getElementById('msg');
+    const msgText = document.getElementById('msgText');
+    const timeEl = document.getElementById('time');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startBtn = document.getElementById('startBtn');
+    const nameInput = document.getElementById('name');
+    const boardEl = document.getElementById('board');
+
+    let score = 0;
+    let bestScore = 0;
+    let timeLeft = GAME_TIME;
+    let timerId = null;
+    let playing = false;
+    let leaderboard = [];
+
+    function moveTarget() {
+      const maxX = arena.clientWidth - target.offsetWidth;
+      const maxY = arena.clientHeight - target.offsetHeight;
+      target.style.left = Math.floor(Math.random() * maxX) + 'px';
+      target.style.top = Math.floor(Math.random() * maxY) + 'px';
+    }
+
+    function startGame() {
+      if (playing) return;
+      playing = true;
+      score = 0;
+      timeLeft = GAME_TIME;
+      scoreEl.textContent = score;
+      timeEl.textContent = timeLeft;
+      msg.style.display = 'none';
+      target.classList.add('show');
+      startBtn.disabled = true;
+      startBtn.textContent = 'KHELA CHOLCHE';
+      moveTarget();
+
+      timerId = setInterval(() => {
+        timeLeft--;
+        timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) endGame();
+      }, 1000);
+    }
+
+    function endGame() {
+      clearInterval(timerId);
+      playing = false;
+      target.classList.remove('show');
+      msg.style.display = 'flex';
+      msgText.textContent = `Game over! Tomar score: ${score}`;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestEl.textContent = bestScore;
+      }
+
+      const name = nameInput.value.trim() || 'Player';
+      leaderboard.push({ name, score });
+      leaderboard.sort((a, b) => b.score - a.score);
+      leaderboard = leaderboard.slice(0, 5);
+      renderBoard();
+
+      startBtn.disabled = false;
+      startBtn.textContent = 'AGAIN';
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      leaderboard.forEach((p, i) => {
+        const li = document.createElement('li');
+        const left = document.createElement('span');
+        const right = document.createElement('span');
+        left.textContent = `${i + 1}. ${p.name}`;
+        right.textContent = p.score;
+        right.style.color = '#ff1a1a';
+        li.appendChild(left);
+        li.appendChild(right);
+        boardEl.appendChild(li);
+      });
+    }
+
+    target.addEventListener('click', () => {
+      if (!playing) return;
+      score++;
+      scoreEl.textContent = score;
+      moveTarget();
+    });
+
+    startBtn.addEventListener('click', startGame);
+  </script>
+
+</body>
+</html> 
