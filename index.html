@@ -1318,56 +1318,6 @@
     const AudioEngine = (() => {
       let ctx = null, masterGain = null, musicGain = null, musicBus = null, sfxGain = null;
       let musicTimer = null, stepIdx = 0, lastCoinTime = 0, coinCombo = 0;
-      const customUrls = {
-        jump: '/assets/aistudio/duck_963b0dbc.mp3',
-        fall: '/assets/aistudio/ahh_664af9b6.mp3',
-      };
-      const customBuffers = {};
-      const customEls = {};
-      Object.entries(customUrls).forEach(([k, url]) => {
-        try {
-          const el = new Audio(url);
-          el.preload = 'auto';
-          customEls[k] = el;
-        } catch {}
-      });
-
-      function loadCustomBuffers() {
-        if (!ctx || typeof fetch !== 'function') return;
-        Object.entries(customUrls).forEach(([k, url]) => {
-          if (customBuffers[k]) return;
-          fetch(url)
-            .then((r) => (r.ok ? r.arrayBuffer() : null))
-            .then((ab) => (ab && ctx ? ctx.decodeAudioData(ab) : null))
-            .then((buf) => { if (buf) customBuffers[k] = buf; })
-            .catch(() => {});
-        });
-      }
-
-      function playCustom(key, gainMul = 1.0, fallbackFn) {
-        if (save.settings.muteAll || save.settings.sfxVolume <= 0.01) return;
-        if (ctx && ctx.state === 'running' && customBuffers[key]) {
-          const src = ctx.createBufferSource();
-          const g = ctx.createGain();
-          src.buffer = customBuffers[key];
-          g.gain.value = gainMul;
-          src.connect(g); g.connect(sfxGain);
-          src.start(0);
-          return;
-        }
-        const el = customEls[key];
-        if (el) {
-          try {
-            el.pause();
-            el.currentTime = 0;
-            el.volume = Math.max(0, Math.min(1, save.settings.sfxVolume * gainMul));
-            const p = el.play();
-            if (p && typeof p.catch === 'function') p.catch(() => { if (fallbackFn) fallbackFn(); });
-            return;
-          } catch {}
-        }
-        if (fallbackFn) fallbackFn();
-      }
 
       const CHORDS = [
         [174.61, 220.00, 261.63, 329.63, 392.00], // Fmaj9
@@ -1416,7 +1366,6 @@
           sfxGain.connect(masterGain);
           masterGain.connect(ctx.destination);
           applyVolumes();
-          loadCustomBuffers();
           startMusic();
         }
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -1493,33 +1442,44 @@
         playClick() { init(); tone(600, 860, 0.075, 'sine', 0.16); },
         playJump() {
           init();
-          playCustom('jump', 1.0, () => {
-            if (!canSfx()) return;
-            const t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
-            o.type = 'sine'; o.frequency.setValueAtTime(210, t);
-            o.frequency.exponentialRampToValueAtTime(640, t + 0.14);
-            o.frequency.exponentialRampToValueAtTime(420, t + 0.22);
-            lfo.frequency.value = 26; lg.gain.value = 28;
-            lfo.connect(lg); lg.connect(o.frequency);
-            g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.28, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-            o.connect(g); g.connect(sfxGain);
-            o.start(t); lfo.start(t); o.stop(t + 0.26); lfo.stop(t + 0.26);
-          });
+          if (!canSfx()) return;
+          // Procedural funny duck quack: sawtooth dropping 600Hz -> 300Hz over 0.15s with fast envelope
+          const t = ctx.currentTime;
+          const o = ctx.createOscillator();
+          const f = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(600, t);
+          o.frequency.exponentialRampToValueAtTime(300, t + 0.15);
+          f.type = 'bandpass';
+          f.frequency.setValueAtTime(1400, t);
+          f.frequency.exponentialRampToValueAtTime(820, t + 0.15);
+          f.Q.value = 2.0;
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.32, t + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0008, t + 0.15);
+          o.connect(f); f.connect(g); g.connect(sfxGain);
+          o.start(t); o.stop(t + 0.17);
         },
         playDash() { tone(360, 920, 0.11, 'triangle', 0.2); tone(920, 280, 0.14, 'sine', 0.14, 0.06); },
         playBouncePad() { tone(170, 900, 0.18, 'triangle', 0.32); tone(350, 1120, 0.22, 'sine', 0.2, 0.05); },
         playLand(k = 0.6) { tone(150, 48, 0.11, 'triangle', 0.26 * Math.min(1, Math.max(0.2, k))); },
         playFall() {
           init();
-          playCustom('fall', 1.0, () => {
-            if (!canSfx()) return;
-            const t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
-            o.type = 'sine'; o.frequency.setValueAtTime(760, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.65);
-            lfo.frequency.value = 11; lg.gain.value = 34; lfo.connect(lg); lg.connect(o.frequency);
-            g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.22, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.68);
-            o.connect(g); g.connect(sfxGain);
-            o.start(t); lfo.start(t); o.stop(t + 0.7); lfo.stop(t + 0.7);
-          });
+          if (!canSfx()) return;
+          // Procedural falling "wahh" whistle: sine dropping 900Hz -> 200Hz over 0.6s with gentle fade out
+          const t = ctx.currentTime;
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(900, t);
+          o.frequency.exponentialRampToValueAtTime(200, t + 0.6);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.26, t + 0.035);
+          g.gain.exponentialRampToValueAtTime(0.14, t + 0.28);
+          g.gain.exponentialRampToValueAtTime(0.0008, t + 0.6);
+          o.connect(g); g.connect(sfxGain);
+          o.start(t); o.stop(t + 0.63);
         },
         playHammerHit() { tone(220, 62, 0.18, 'sawtooth', 0.28); tone(680, 1180, 0.12, 'triangle', 0.22, 0.03); },
         playCoin() {
